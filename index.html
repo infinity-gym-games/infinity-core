@@ -66,6 +66,11 @@ p.help{max-width:420px;font-size:13px;line-height:1.8;opacity:.85}
     <button class="pick on" data-w="pistol">مسدس الطاقة<small>ضرب سريع · 12 طلقة</small></button>
     <button class="pick" data-w="bow">القوس (Crossbow)<small>شدّ وسيب · قوي ويخترق</small></button>
   </div>
+  <div class="label">التنشين</div>
+  <div class="row">
+    <button class="pick on" data-c="gyro">بالجيروسكوب<small>حرّك الموبايل</small></button>
+    <button class="pick" data-c="touch">بإيدي<small>اسحب بصباعك</small></button>
+  </div>
   <div class="label">المكان</div>
   <div class="row">
     <button class="pick on" data-m="room">أوضة خيالية<small>من غير كاميرا</small></button>
@@ -73,7 +78,7 @@ p.help{max-width:420px;font-size:13px;line-height:1.8;opacity:.85}
   </div>
   <button class="go" id="start">ابدأ المعركة</button>
   <div class="label" id="best"></div>
-  <p class="help">امسك الموبايل قدامك ووجّهه ناحية الباب. حركة إيدك الصغيرة هي النيشان. اضرب في <b>عين الروبوت</b> يتفجّر مرة واحدة. ميّل الموبايل لتحت عشان تعمّر.</p>
+  <p class="help">امسك الموبايل قدامك. حركة إيدك الصغيرة بتحرّك النيشان والفوهة. اضرب في <b>عين الروبوت</b> يتفجّر مرة واحدة. ميّل الموبايل لتحت عشان تعمّر.</p>
 </div>
 
 <div class="screen" id="shop" hidden>
@@ -89,6 +94,7 @@ p.help{max-width:420px;font-size:13px;line-height:1.8;opacity:.85}
   <h2>اللعبة واقفة</h2>
   <div class="label">حساسية النيشان (يمين = أسرع)</div>
   <input id="range" type="range" min="1" max="3" step="0.1">
+  <button class="wide" id="mode"></button>
   <button class="go" id="resume">كمّل</button>
   <button class="wide" id="quit">القائمة الرئيسية</button>
 </div>
@@ -141,7 +147,11 @@ const sfx={
 const buzz=p=>{if(navigator.vibrate)try{navigator.vibrate(p)}catch(e){}};
 
 /* ---------- الجيروسكوب ---------- */
-const aim={yaw:0,pitch:0,rawP:0,ty:0,tp:0,gy:0,gp:0,y0:null,p0:0,gyro:false};
+const aim={x:0,y:0,tx:0,ty:0,rawP:0,gy:0,gp:0,y0:null,p0:0,gyro:false};
+let control=store.get('ic_control','gyro');
+const useGyro=()=>control==='gyro'&&aim.gyro;
+const AX=()=>CX+aim.x+sx,AY=()=>CY+aim.y+sy;
+const limit=()=>{aim.tx=clamp(aim.tx,14-CX,CX-14);aim.ty=clamp(aim.ty,90-CY,CY-150)};
 let gain=+store.get('ic_gain',1.7)||1.7;
 function onOrient(e){
   if(e.alpha===null||e.beta===null||e.gamma===null)return;
@@ -152,19 +162,20 @@ function onOrient(e){
   aim.gy=Math.atan2(x,y);aim.gp=Math.asin(clamp(z,-1,1));
   if(!aim.gyro){aim.gyro=true;recenter()}
 }
-function recenter(){if(aim.gyro){aim.y0=aim.gy;aim.p0=clamp(aim.gp,-35*D,35*D)}aim.yaw=aim.pitch=aim.ty=aim.tp=aim.rawP=0}
+function recenter(){if(aim.gyro){aim.y0=aim.gy;aim.p0=clamp(aim.gp,-35*D,35*D)}aim.x=aim.y=aim.tx=aim.ty=aim.rawP=0}
 function updateAim(dt){
-  if(aim.gyro&&aim.y0!==null){
+  if(useGyro()&&aim.y0!==null){
     let dy=aim.gy-aim.y0;dy=Math.atan2(Math.sin(dy),Math.cos(dy));
     aim.rawP=aim.gp-aim.p0;
-    aim.ty=clamp(dy*gain,-42*D,42*D);aim.tp=clamp(aim.rawP*gain,-24*D,24*D);
+    aim.tx=dy*gain*F;aim.ty=-aim.rawP*gain*F;limit();
   }
-  const k=1-Math.exp(-dt*22);aim.yaw+=(aim.ty-aim.yaw)*k;aim.pitch+=(aim.tp-aim.pitch)*k;
+  const k=1-Math.exp(-dt*22);aim.x+=(aim.tx-aim.x)*k;aim.y+=(aim.ty-aim.y)*k;
 }
 
 /* ---------- الإسقاط ثلاثي الأبعاد ---------- */
 let shake=0,sx=0,sy=0;
-function toCam(x,y,z){const cy=Math.cos(aim.yaw),s=Math.sin(aim.yaw),cp=Math.cos(aim.pitch),sp=Math.sin(aim.pitch);const x1=x*cy-z*s,z1=x*s+z*cy;return[x1,y*cp-z1*sp,y*sp+z1*cp]}
+const VP=-12*D,VC=Math.cos(VP),VS=Math.sin(VP);
+function toCam(x,y,z){return[x,y*VC-z*VS,y*VS+z*VC]}
 const scr=c=>[CX+sx+F*c[0]/c[2],CY+sy-F*c[1]/c[2]];
 function proj(x,y,z){const c=toCam(x,y,z);if(c[2]<.3)return null;const p=scr(c);return{x:p[0],y:p[1],s:F/c[2],d:c[2]}}
 function poly(pts,fill,stroke,lw){
@@ -176,7 +187,7 @@ function poly(pts,fill,stroke,lw){
 }
 
 /* ---------- حالة اللعبة ---------- */
-const FLOOR=-2.35,DOOR=17,CORE={x:0,y:-1.45,z:6,r:.9};
+const FLOOR=-3.6,DOOR=17,CORE={x:0,y:-2.75,z:6.2,r:.8};
 let S=null,state='menu',weapon='pistol',place='room',T=0;
 function newGame(){
   S={wave:0,score:0,coins:0,hp:100,power:1,bombs:1,combo:0,charge:0,ammo:0,mag:weapon==='pistol'?12:5,cd:0,reloading:0,draw:0,drawing:false,holding:false,recoil:0,freeze:0,flash:0,hurt:0,wobble:0,halo:0,robots:[],fx:[],beams:[],queue:[],spawnT:0,waveEnd:0,banner:'',bannerT:0,warn:0,tiltReady:true};
@@ -231,8 +242,8 @@ function targets(){
   const list=[];
   for(const r of S.robots){const b=r.box;if(!b)continue;
     const pad=Math.max(5,b.w*.08);
-    const eye=Math.hypot(CX+sx-b.ex,CY+sy-b.ey)<Math.max(7,b.er*1.5);
-    if(eye||(Math.abs(CX+sx-b.x)<b.w/2+pad&&CY+sy>b.top-pad&&CY+sy<b.bot+pad))list.push({r,eye,d:b.d})}
+    const eye=Math.hypot(AX()-b.ex,AY()-b.ey)<Math.max(7,b.er*1.5);
+    if(eye||(Math.abs(AX()-b.x)<b.w/2+pad&&AY()>b.top-pad&&AY()<b.bot+pad))list.push({r,eye,d:b.d})}
   return list.sort((a,b)=>a.d-b.d);
 }
 function fire(power){
@@ -262,7 +273,7 @@ function update(dt){
   if(state!=='play')return;
   S.cd=Math.max(0,S.cd-dt);S.recoil*=Math.exp(-dt*11);S.flash=Math.max(0,S.flash-dt*7);S.hurt=Math.max(0,S.hurt-dt*1.6);
   S.wobble=Math.max(0,S.wobble-dt*1.3);S.halo=Math.max(0,S.halo-dt*.8);S.freeze=Math.max(0,S.freeze-dt);S.bannerT=Math.max(0,S.bannerT-dt);
-  if(aim.gyro){if(aim.rawP<-27*D){if(S.tiltReady){reload();S.tiltReady=false}}else if(aim.rawP>-14*D)S.tiltReady=true}
+  if(useGyro()){if(aim.rawP<-27*D){if(S.tiltReady){reload();S.tiltReady=false}}else if(aim.rawP>-14*D)S.tiltReady=true}
   if(S.reloading>0){S.reloading-=dt*(weapon==='bow'?.8:1.1);if(S.reloading<=0){S.reloading=0;S.ammo=S.mag}}
   if(S.drawing)S.draw=Math.min(1,S.draw+dt*1.35);
   if(S.holding&&weapon==='pistol'&&S.cd===0&&S.ammo>0)fire(0);
@@ -302,12 +313,12 @@ function drawRoom(){
   poly([[-X,FLOOR,Z],[X,FLOOR,Z],[X,TOP,Z],[-X,TOP,Z]],'#101d38');
   for(let x=-X;x<=X;x+=1.1)poly([[x,FLOOR,1],[x,FLOOR,Z]],null,'#163a63',1);
   for(let z=2;z<=Z;z+=1.5){poly([[-X,FLOOR,z],[X,FLOOR,z]],null,'#163a63',1)}
-  for(let z=3;z<Z;z+=3.5)for(const s of[-X,X]){poly([[s,FLOOR,z],[s,TOP,z]],null,'#1d4a7c',2);poly([[s,1.3,z],[s,1.3,z+1.6]],null,coreColor(),3)}
+  for(let z=3;z<Z;z+=3.5)for(const s of[-X,X]){poly([[s,FLOOR,z],[s,TOP,z]],null,'#1d4a7c',2);poly([[s,FLOOR+3,z],[s,FLOOR+3,z+1.6]],null,coreColor(),3)}
 }
 function drawDoor(){
-  const z=DOOR+.25,o=[[-1.5,FLOOR,z],[-1.5,1.1,z],[-.8,1.8,z],[.8,1.8,z],[1.5,1.1,z],[1.5,FLOOR,z]];
+  const z=DOOR+.25,o=[[-1.5,FLOOR,z],[-1.5,FLOOR+2.9,z],[-.8,FLOOR+3.6,z],[.8,FLOOR+3.6,z],[1.5,FLOOR+2.9,z],[1.5,FLOOR,z]];
   poly(o,'rgba(40,0,10,.92)','#ff3b4e',4);
-  const c=proj(0,0,z);if(c){glow(c.x,c.y,c.s*1.7,'#ff2a3d',.45+Math.sin(T*3)*.12);
+  const c=proj(0,FLOOR+1.8,z);if(c){glow(c.x,c.y,c.s*1.7,'#ff2a3d',.45+Math.sin(T*3)*.12);
     for(let i=0;i<3;i++){g.strokeStyle='rgba(255,90,90,'+(.45-i*.12)+')';g.lineWidth=2;g.beginPath();g.ellipse(c.x,c.y,c.s*(.4+i*.33),c.s*(.6+i*.36),Math.sin(T+i)*.3,0,TAU);g.stroke()}}
 }
 function rr(x,y,w,h,r,fill){r=Math.max(0,Math.min(r,w/2,h/2));g.fillStyle=fill;g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();g.fill()}
@@ -343,7 +354,7 @@ function drawCore(){
   if(base){g.save();g.translate(base.x,base.y);g.scale(1,.24);glow(0,0,R*1.7,col,.6);g.strokeStyle=col;g.lineWidth=4;for(let i=0;i<2;i++){g.setLineDash([18,12]);g.lineDashOffset=(i?1:-1)*T*40;g.beginPath();g.arc(0,0,R*(1.05+i*.22),0,TAU);g.stroke()}g.setLineDash([]);g.restore()}
   g.save();g.globalCompositeOperation='lighter';glow(p.x,p.y,R*1.75,col,.3);g.restore();
   const shape=()=>{g.beginPath();for(let i=0;i<=60;i++){const a=i/60*TAU,q=R*(1+Math.sin(a*3+T*4)*w*.6+Math.sin(a*5-T*6)*w*.4);const x=p.x+Math.cos(a)*q,y=p.y+Math.sin(a)*q;i?g.lineTo(x,y):g.moveTo(x,y)}g.closePath()};
-  const body=g.createRadialGradient(p.x-R*.25,p.y-R*.3,R*.05,p.x,p.y,R*1.05);body.addColorStop(0,'rgba(255,255,255,.28)');body.addColorStop(.4,col+'18');body.addColorStop(.82,col+'40');body.addColorStop(1,col+'cc');
+  const body=g.createRadialGradient(p.x-R*.25,p.y-R*.3,R*.05,p.x,p.y,R*1.05);body.addColorStop(0,'rgba(255,255,255,.28)');body.addColorStop(.4,col+'10');body.addColorStop(.82,col+'26');body.addColorStop(1,col+'99');
   shape();g.fillStyle=body;g.fill();g.strokeStyle=col;g.lineWidth=2.5;g.stroke();
   g.save();g.globalCompositeOperation='lighter';
   glow(p.x,p.y,R*.42*(1+Math.sin(T*6)*.15),col,.9);glow(p.x,p.y,R*.16,'#ffffff',.9);
@@ -363,12 +374,13 @@ function drawFx(){
 }
 function drawWeapon(){
   const u=Math.min(W,H*.62)/390,k=S.recoil,drop=S.reloading>0?Math.sin(Math.PI*(1-S.reloading))*150*u:0;
-  const muzzle={x:CX,y:H-(weapon==='bow'?235:205)*u};
+  const tx=AX(),ty=AY(),bx=CX+aim.x*.35,ang=clamp(Math.atan2(tx-bx,H-ty),-.75,.75),len=(weapon==='bow'?235:212)*u;
+  const muzzle={x:bx+Math.sin(ang)*len,y:H-Math.cos(ang)*len};
   for(const b of S.beams){const a=1-b.age/.16;g.save();g.globalCompositeOperation='lighter';g.lineCap='round';
-    if(b.bow){limb(muzzle.x,muzzle.y,CX+(CX-muzzle.x)*b.age,CY+sy,9*a+1,'rgba(255,190,70,'+a+')');limb(muzzle.x,muzzle.y,CX,CY+sy,3*a,'#fff')}
-    else{limb(muzzle.x,muzzle.y,CX,CY+sy,11*a+1,'rgba(40,200,255,'+a*.6+')');limb(muzzle.x,muzzle.y,CX,CY+sy,3*a+.5,'#eaffff')}
-    glow(CX,CY+sy,34*a,b.bow?'#ffcf66':'#7de8ff',a);g.restore()}
-  g.save();g.translate(CX,H+drop+k*34*u);g.scale(u,u);
+    if(b.bow){limb(muzzle.x,muzzle.y,tx,ty,9*a+1,'rgba(255,190,70,'+a+')');limb(muzzle.x,muzzle.y,tx,ty,3*a,'#fff')}
+    else{limb(muzzle.x,muzzle.y,tx,ty,11*a+1,'rgba(40,200,255,'+a*.6+')');limb(muzzle.x,muzzle.y,tx,ty,3*a+.5,'#eaffff')}
+    glow(tx,ty,34*a,b.bow?'#ffcf66':'#7de8ff',a);g.restore()}
+  g.save();g.translate(bx,H+drop+k*34*u);g.rotate(ang);g.scale(u,u);
   if(weapon==='pistol'){
     g.fillStyle='#0b0f18';g.beginPath();g.moveTo(-74,30);g.lineTo(-40,-108);g.lineTo(40,-108);g.lineTo(74,30);g.fill();
     g.fillStyle='#242d40';g.beginPath();g.moveTo(-46,-60);g.lineTo(-20,-200);g.lineTo(20,-200);g.lineTo(46,-60);g.lineTo(30,-42);g.lineTo(-30,-42);g.closePath();g.fill();
@@ -396,7 +408,7 @@ function drawHud(){
   g.textAlign='right';g.font='12px system-ui';g.fillText('الموجة '+S.wave+'  ·  فاضل '+(S.queue.length+S.robots.length),W-14,top+57);
   if(S.combo>1){g.textAlign='left';g.fillStyle='#ffcf4d';g.font='bold 14px system-ui';g.fillText('ورا بعض ×'+S.combo,14,top+57)}
   // النيشان
-  const on=targets()[0],x=CX+sx,y=CY+sy,c=on?(on.eye?'#ffe14a':'#ff5a4a'):'#bff4ff',R=19+S.recoil*10-S.draw*7;
+  const on=targets()[0],x=AX(),y=AY(),c=on?(on.eye?'#ffe14a':'#ff5a4a'):'#bff4ff',R=19+S.recoil*10-S.draw*7;
   g.strokeStyle=c;g.lineWidth=2;g.beginPath();g.arc(x,y,R,0,TAU);g.stroke();
   for(let i=0;i<4;i++){const a=i*Math.PI/2;limb(x+Math.cos(a)*(R-6),y+Math.sin(a)*(R-6),x+Math.cos(a)*(R+8),y+Math.sin(a)*(R+8),2,c)}
   g.fillStyle=c;g.beginPath();g.arc(x,y,2.5,0,TAU);g.fill();
@@ -440,15 +452,19 @@ async function startCam(){
   catch(e){return false}
 }
 function stopCam(){if(video.srcObject){video.srcObject.getTracks().forEach(t=>t.stop());video.srcObject=null}video.style.display='none'}
+async function askGyro(DO){
+  let ok=true;
+  if(DO&&typeof DO.requestPermission==='function'){try{ok=await DO.requestPermission()==='granted'}catch(e){ok=false}}
+  addEventListener('deviceorientation',onOrient);return ok;
+}
 async function start(){
   initAudio();
   // الآيفون لازم يطلب إذن الحركة من ضغطة الزرار
   let allowed=true;const DO=window.DeviceOrientationEvent;
-  if(DO&&typeof DO.requestPermission==='function'){try{allowed=await DO.requestPermission()==='granted'}catch(e){allowed=false}}
-  addEventListener('deviceorientation',onOrient);
+  if(control==='gyro')allowed=await askGyro(DO);
   let camOk=true;if(place==='cam')camOk=await startCam();else stopCam();
   wake();newGame();state='play';show(null);recenter();
-  setTimeout(()=>{if(state!=='play')return;if(!aim.gyro)toast(allowed?'مفيش جيروسكوب: اسحب بصباعك':'اسمح بحساس الحركة، أو اسحب بصباعك');else{recenter();if(!camOk)toast('الكاميرا ما فتحتش')}},900);
+  setTimeout(()=>{if(state!=='play')return;if(control==='gyro'&&!aim.gyro)toast(allowed?'مفيش جيروسكوب: اسحب بصباعك':'اسمح بحساس الحركة، أو اسحب بصباعك');else{recenter();if(!camOk)toast('الكاميرا ما فتحتش')}},900);
 }
 function openShop(){state='shop';$('shopTitle').textContent='خلصت الموجة '+S.wave;refreshShop();show('shop')}
 function refreshShop(){
@@ -469,15 +485,18 @@ function gameOver(){
   sfx.boom(true);buzz(500);show('over');showBest();
 }
 function toMenu(){state='menu';S=null;stopCam();show('menu')}
-function pause(){if(state!=='play')return;state='paused';S.holding=S.drawing=false;S.draw=0;$('range').value=gain;show('paused')}
+function pause(){if(state!=='play')return;state='paused';S.holding=S.drawing=false;S.draw=0;$('range').value=gain;showMode();show('paused')}
+const showMode=()=>{$('mode').textContent='التنشين: '+(control==='gyro'?'بالجيروسكوب':'بإيدي')+' (دوس للتغيير)'};
+$('mode').onclick=async()=>{control=control==='gyro'?'touch':'gyro';store.set('ic_control',control);showMode();if(control==='gyro')await askGyro(window.DeviceOrientationEvent)};
+document.querySelectorAll('[data-c]').forEach(o=>o.classList.toggle('on',o.dataset.c===control));
 $('start').onclick=start;
 $('again').onclick=()=>{initAudio();newGame();state='play';show(null);recenter()};
 $('home').onclick=$('quit').onclick=toMenu;
 $('resume').onclick=()=>{initAudio();state='play';show(null);recenter()};
 $('range').oninput=e=>{gain=+e.target.value;store.set('ic_gain',gain)};
 document.querySelectorAll('.pick').forEach(b=>b.onclick=()=>{
-  const k=b.dataset.w?'w':'m';b.parentNode.querySelectorAll('.pick').forEach(o=>o.classList.toggle('on',o===b));
-  if(k==='w')weapon=b.dataset.w;else place=b.dataset.m;initAudio();sfx.hit()});
+  const k=b.dataset.w?'w':b.dataset.c?'c':'m';b.parentNode.querySelectorAll('.pick').forEach(o=>o.classList.toggle('on',o===b));
+  if(k==='w')weapon=b.dataset.w;else if(k==='c'){control=b.dataset.c;store.set('ic_control',control)}else place=b.dataset.m;initAudio();sfx.hit()});
 function trigDown(){if(state!=='play')return;initAudio();
   if(weapon==='pistol'){S.holding=true;fire(0)}
   else if(!S.reloading){if(S.ammo<=0)fire(0);else if(S.cd===0){S.drawing=true;sfx.draw()}}}
@@ -486,9 +505,9 @@ const press=(id,fn)=>$(id).addEventListener('pointerdown',e=>{e.preventDefault()
 press('fire',trigDown);press('reload',reload);press('bomb',bomb);press('super',superShot);press('center',recenter);press('pause',pause);
 for(const ev of['pointerup','pointercancel'])$('fire').addEventListener(ev,()=>trigUp(ev==='pointercancel'));
 let drag=null;
-cv.addEventListener('pointerdown',e=>{if(state!=='play')return;if(aim.gyro){trigDown();drag={id:e.pointerId,fire:true}}else drag={id:e.pointerId,x:e.clientX,y:e.clientY}});
+cv.addEventListener('pointerdown',e=>{if(state!=='play')return;if(useGyro()){trigDown();drag={id:e.pointerId,fire:true}}else drag={id:e.pointerId,x:e.clientX,y:e.clientY}});
 cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId||drag.fire)return;
-  aim.ty=clamp(aim.ty+(e.clientX-drag.x)/F*1.1,-42*D,42*D);aim.tp=clamp(aim.tp-(e.clientY-drag.y)/F*1.1,-24*D,24*D);drag.x=e.clientX;drag.y=e.clientY});
+  aim.tx+=(e.clientX-drag.x)*1.4;aim.ty+=(e.clientY-drag.y)*1.4;limit();drag.x=e.clientX;drag.y=e.clientY});
 for(const ev of['pointerup','pointercancel'])cv.addEventListener(ev,e=>{if(drag&&drag.id===e.pointerId){if(drag.fire)trigUp(ev==='pointercancel');drag=null}});
 addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat)trigDown()});addEventListener('keyup',e=>{if(e.code==='Space')trigUp()});
 addEventListener('contextmenu',e=>e.preventDefault());
