@@ -46,20 +46,27 @@ p.help{max-width:420px;font-size:13px;line-height:1.8;opacity:.85}
 #center{right:12px}#pause{left:12px}
 #auto{left:12px;top:calc(96px + env(safe-area-inset-top));font-size:13px;padding:8px 11px}
 #auto.on{border-color:#ffc94a;background:rgba(120,85,0,.85)}
-#range,#lag{width:100%;max-width:300px;direction:ltr}
+.sens{width:100%;max-width:420px}
+.gain{width:100%;max-width:340px;direction:ltr}
+.col{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;max-width:420px}
 #rotate{position:fixed;inset:0;z-index:6;display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px;background:#050914;font-size:24px;font-weight:800;text-align:center;padding:20px}
-@media (orientation:portrait){body.playing #rotate{display:flex}}
-@media (orientation:landscape){.screen{gap:9px}.logo{width:84px;height:84px;border-radius:18px}h1{font-size:26px}.pick{padding:7px 12px}}
+@media (orientation:portrait){#rotate{display:flex}}
+@media (orientation:landscape){
+.screen{gap:8px;padding-block:10px}button{padding:8px 12px}.go{font-size:19px}
+#menu{flex-direction:row;justify-content:center;gap:22px}#menu>.col{margin:auto 0;flex:0 1 380px;gap:8px}
+.logo{width:96px;height:96px;border-radius:20px}h1{font-size:25px}
+#paused,#shop{flex-direction:row;flex-wrap:wrap;justify-content:center;align-content:center}
+#paused>*,#shop>*{margin:0}#paused h2,#paused .sens,#shop h2,#shop>#coins{flex-basis:100%;max-width:100%}
+#paused button,#shop button{width:45%;max-width:300px}}
 #editbar{position:fixed;z-index:4;left:50%;top:8px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;white-space:nowrap;background:#06101fee;border:1px solid #ffc94a;border-radius:14px;padding:6px 10px;font-size:13px}
 #editbar button{padding:7px 12px}
 body.editing #hud button{border:2px dashed #ffc94a}
-@media (orientation:portrait){body.editing #rotate{display:flex}}
 </style>
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
 <canvas id="game"></canvas>
-<div id="rotate"><div style="font-size:64px">⟳</div>اقلب الموبايل بالعرض</div>
+<div id="rotate"><div style="font-size:64px">⟳</div>اقلب الموبايل بالعرض<small style="font-size:14px;opacity:.7">أو دوس على الشاشة</small></div>
 
 <div id="hud" hidden>
   <button id="pause">◀ رجوع</button>
@@ -74,28 +81,25 @@ body.editing #hud button{border:2px dashed #ffc94a}
 <div id="editbar" hidden>اسحب الزراير<button id="saveLay">حفظ</button><button id="resetLay">الأصلي</button></div>
 
 <div class="screen" id="menu">
-  <img class="logo" src="icon.png" alt="مسدس VS قوس">
-  <h1>INFINITY <span>CORE</span></h1>
-  <div class="label">احمي كورة الطاقة من الروبوتات</div>
-  <div class="label">اختار سلاحك</div>
-  <div class="row">
-    <button class="pick on" data-w="pistol">مسدس الطاقة<small>ضرب سريع · 12 طلقة</small></button>
-    <button class="pick" data-w="bow">القوس (Crossbow)<small>شدّ وسيب · قوي ويخترق</small></button>
+  <div class="col">
+    <img class="logo" src="icon.png" alt="مسدس VS قوس">
+    <h1>INFINITY <span>CORE</span></h1>
+    <div class="label">احمي كورة الطاقة من الروبوتات</div>
+    <button class="go" id="start">ابدأ المعركة</button>
+    <div class="label" id="best"></div>
   </div>
-  <div class="label">التنشين</div>
-  <div class="row">
-    <button class="pick on" data-c="gyro">بالجيروسكوب<small>لف الموبايل على الهدف</small></button>
-    <button class="pick" data-c="touch">بإيدي<small>اسحب النيشان بصباعك</small></button>
+  <div class="col">
+    <div class="row">
+      <button class="pick on" data-w="pistol">مسدس الطاقة<small>ضرب سريع · 12 طلقة</small></button>
+      <button class="pick" data-w="bow">القوس (Crossbow)<small>شدّ وسيب · قوي ويخترق</small></button>
+    </div>
+    <div class="row">
+      <button class="pick on" data-c="gyro">بالجيروسكوب<small>لف الموبايل على الهدف</small></button>
+      <button class="pick" data-c="touch">بإيدي<small>اسحب النيشان بصباعك</small></button>
+    </div>
+    <div class="sens"><div class="label">حساسية التنشين: <b class="sv"></b></div><input class="gain" type="range" min="0.5" max="3" step="0.1"></div>
+    <div class="row"><button class="vib"></button><button class="layout">أماكن الزراير</button><button id="exit">خروج</button></div>
   </div>
-  <div class="label">المكان</div>
-  <div class="row">
-    <button class="pick on" data-m="room">أوضة خيالية<small>من غير كاميرا</small></button>
-    <button class="pick" data-m="cam">أوضتك<small>بالكاميرا</small></button>
-  </div>
-  <button class="go" id="start">ابدأ المعركة</button>
-  <div class="row"><button class="vib"></button><button id="exit">خروج من اللعبة</button><button class="layout">أماكن الزراير</button></div>
-  <div class="label" id="best"></div>
-  <p class="help">امسك الموبايل قدامك ووجّهه للمكان اللي عايز الباب فيه. الباب والكورة والروبوتات ثابتين في الأوضة، وإنت بتلف الموبايل عليهم. اضرب في <b>عين الروبوت</b> يتفجّر مرة واحدة. ميّل الموبايل لتحت عشان تعمّر.</p>
 </div>
 
 <div class="screen" id="shop" hidden>
@@ -109,10 +113,7 @@ body.editing #hud button{border:2px dashed #ffc94a}
 
 <div class="screen" id="paused" hidden>
   <h2>اللعبة واقفة</h2>
-  <div class="camset wide"><div class="label">مقاس الحركة: لو الأهداف بتتحرك أكتر أو أقل من الأوضة</div>
-  <input id="range" type="range" min="0.6" max="1.5" step="0.05">
-  <div class="label">التوقيت: لو الأهداف بتسبق الكاميرا أو بتتأخر عنها</div>
-  <input id="lag" type="range" min="0" max="250" step="10"></div>
+  <div class="sens"><div class="label">حساسية التنشين: <b class="sv"></b></div><input class="gain" type="range" min="0.5" max="3" step="0.1"></div>
   <button class="wide" id="mode"></button>
   <button class="go" id="resume">كمّل اللعب</button>
   <button class="wide" id="quit">القائمة الرئيسية</button>
@@ -174,7 +175,7 @@ let control=store.get('ic_control','gyro');
 const useGyro=()=>control==='gyro'&&aim.gyro;
 const AX=()=>CX+aim.x+sx,AY=()=>CY+aim.y+sy;
 const limit=()=>{aim.tx=clamp(aim.tx,14-CX,CX-14);aim.ty=clamp(aim.ty,22-CY,CY-50)};
-let fovK=+store.get('ic_fov',1)||1;
+let gain=+store.get('ic_sens',1.4)||1.4;
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const norm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return[a[0]/l,a[1]/l,a[2]/l]};
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -199,25 +200,30 @@ function sample(){
 /* من اتجاهات الأرض لاتجاهات اللعبة: الباب قدام */
 function toGame(v){const s=Math.sin(aim.heading),c=Math.cos(aim.heading);return[v[0]*c-v[1]*s,v[2],v[0]*s+v[1]*c]}
 function recenter(){
-  aim.x=aim.y=aim.tx=aim.ty=0;
+  aim.x=aim.y=aim.tx=aim.ty=0;aim.sy=0;
   if(!raw){view=base();return}
   let h=raw.f;if(Math.hypot(h[0],h[1])<.3)h=raw.u;
-  aim.heading=Math.atan2(h[0],h[1]);view={r:toGame(raw.r),u:toGame(raw.u),f:toGame(raw.f)};
+  aim.heading=Math.atan2(h[0],h[1]);
+  const f=toGame(raw.f);aim.p0=Math.asin(clamp(f[1],-1,1));aim.yaw=aim.pit=aim.tilt=0;aim.last=Math.atan2(f[0],f[2]);view=base();
 }
+/* لف الموبايل × الحساسية = لف المنظر */
+function lookAt(y,p){const cp=Math.cos(p),f=[cp*Math.sin(y),Math.sin(p),cp*Math.cos(y)],r=[Math.cos(y),0,-Math.sin(y)];return{f,r,u:cross(f,r)}}
 function updateAim(dt){
-  const k=1-Math.exp(-dt*(place==='cam'?45:28)),src=sample();
-  if(src){
-    const mix=(a,b)=>a.map((v,i)=>v+(b[i]-v)*k);
-    const f=norm(mix(view.f,toGame(src.f))),r0=mix(view.r,toGame(src.r)),d=dot(r0,f);
-    const r=norm(r0.map((v,i)=>v-f[i]*d));view={f,r,u:cross(f,r)};
-  }
-  aim.pitch=Math.asin(clamp(view.f[1],-1,1));
+  const k=1-Math.exp(-dt*28);
+  if(useGyro()){
+    const f=toGame(raw.f),y=Math.atan2(f[0],f[2]),p=Math.asin(clamp(f[1],-1,1));
+    let d=y-aim.last;d=Math.atan2(Math.sin(d),Math.cos(d));aim.last=y;
+    if(Math.abs(p)<75*D)aim.yaw+=d;
+    aim.tilt=p-aim.p0;
+    aim.pit+=(aim.tilt-aim.pit)*k;aim.sy=(aim.sy||0)+(aim.yaw-(aim.sy||0))*k;
+    view=lookAt(aim.sy*gain,clamp(P0+aim.pit*gain,-75*D,75*D));
+  }else{view=base();aim.tilt=0}
   aim.x+=(aim.tx-aim.x)*k;aim.y+=(aim.ty-aim.y)*k;
 }
 /* بُعد العدسة: في وضع الكاميرا لازم يطابق الكاميرا عشان الأهداف تفضل ثابتة */
 function lens(){
   const vw=video.videoWidth,vh=video.videoHeight;
-  F=(place==='cam'&&vw?Math.max(W/vw,H/vh)*Math.max(vw,vh)*.75:W>H?W*.6:H*.72)*fovK;
+  F=W>H?W*.6:H*.72;
 }
 
 /* ---------- الإسقاط ثلاثي الأبعاد ---------- */
@@ -334,7 +340,7 @@ function update(dt){
   if(state!=='play')return;
   S.cd=Math.max(0,S.cd-dt);S.recoil*=Math.exp(-dt*11);S.flash=Math.max(0,S.flash-dt*7);S.hurt=Math.max(0,S.hurt-dt*1.6);
   S.wobble=Math.max(0,S.wobble-dt*1.3);S.halo=Math.max(0,S.halo-dt*.8);S.freeze=Math.max(0,S.freeze-dt);S.bannerT=Math.max(0,S.bannerT-dt);
-  if(aim.gyro){if(aim.pitch<-48*D){if(S.tiltReady){reload();S.tiltReady=false}}else if(aim.pitch>-30*D)S.tiltReady=true}
+  if(useGyro()){if(aim.tilt<-35*D){if(S.tiltReady){reload();S.tiltReady=false}}else if(aim.tilt>-20*D)S.tiltReady=true}
   if(S.reloading>0){S.reloading-=dt*(weapon==='bow'?.8:1.1);if(S.reloading<=0){S.reloading=0;S.ammo=S.mag}}
   if(S.drawing)S.draw=Math.min(1,S.draw+dt*1.35);
   if(autoFire)autoShoot();
@@ -640,16 +646,18 @@ function gameOver(){
   $('result').textContent='وصلت للموجة '+S.wave+' · نقاطك '+S.score+(isNew?' · رقم قياسي جديد!':' · أعلى سكور '+best);
   sfx.boom(true);buzz(500);show('over');showBest();
 }
-function toMenu(){state='menu';S=null;stopCam();leaveFull();show('menu');showBest()}
-function pause(){if(state!=='play')return;state='paused';S.holding=S.drawing=false;S.draw=0;$('range').value=fovK;$('lag').value=lag;document.querySelector('.camset').hidden=place!=='cam';showMode();show('paused')}
+function toMenu(){state='menu';S=null;stopCam();show('menu');showBest()}
+function pause(){if(state!=='play')return;state='paused';S.holding=S.drawing=false;S.draw=0;showGain();showMode();show('paused')}
 const showMode=()=>{$('mode').textContent='التنشين: '+(control==='gyro'?'بالجيروسكوب':'بإيدي')+' (دوس للتغيير)'};
 $('mode').onclick=async()=>{control=control==='gyro'?'touch':'gyro';store.set('ic_control',control);showMode();if(control==='gyro')await askGyro(window.DeviceOrientationEvent)};
 document.querySelectorAll('[data-c]').forEach(o=>o.classList.toggle('on',o.dataset.c===control));
 $('start').onclick=start;
+$('rotate').onclick=goLandscape;
 $('again').onclick=()=>{initAudio();newGame();state='play';show(null);recenter()};
 $('home').onclick=$('quit').onclick=toMenu;
 $('resume').onclick=()=>{initAudio();state='play';show(null);recenter()};
-$('range').oninput=e=>{fovK=+e.target.value;store.set('ic_fov',fovK);lens();draw()};
+function showGain(){document.querySelectorAll('.gain').forEach(i=>i.value=gain);document.querySelectorAll('.sv').forEach(b=>b.textContent='×'+gain.toFixed(1))}
+document.querySelectorAll('.gain').forEach(i=>i.oninput=e=>{gain=+e.target.value;store.set('ic_sens',gain);showGain()});showGain();
 document.querySelectorAll('.pick').forEach(b=>b.onclick=()=>{
   const k=b.dataset.w?'w':b.dataset.c?'c':'m';b.parentNode.querySelectorAll('.pick').forEach(o=>o.classList.toggle('on',o===b));
   if(k==='w')weapon=b.dataset.w;else if(k==='c'){control=b.dataset.c;store.set('ic_control',control)}else place=b.dataset.m;initAudio();sfx.hit()});
@@ -667,11 +675,10 @@ for(const ev of['pointerup','pointercancel'])$('fire').addEventListener(ev,()=>t
 let drag=null;
 cv.addEventListener('pointerdown',e=>{if(state!=='play')return;if(useGyro()){trigDown();drag={id:e.pointerId,fire:true}}else drag={id:e.pointerId,x:e.clientX,y:e.clientY}});
 cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId||drag.fire)return;
-  aim.tx+=(e.clientX-drag.x)*1.4;aim.ty+=(e.clientY-drag.y)*1.4;limit();drag.x=e.clientX;drag.y=e.clientY});
+  aim.tx+=(e.clientX-drag.x)*gain;aim.ty+=(e.clientY-drag.y)*gain;limit();drag.x=e.clientX;drag.y=e.clientY});
 for(const ev of['pointerup','pointercancel'])cv.addEventListener(ev,e=>{if(drag&&drag.id===e.pointerId){if(drag.fire)trigUp(ev==='pointercancel');drag=null}});
 addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat)trigDown()});addEventListener('keyup',e=>{if(e.code==='Space')trigUp()});
 addEventListener('contextmenu',e=>e.preventDefault());
-$('lag').oninput=e=>{lag=+e.target.value;store.set('ic_lag',lag)};
 /* أماكن الزراير: كل واحد يرتبها على مزاجه */
 let layout={},editFrom='menu',moving=null;
 try{layout=JSON.parse(store.get('ic_layout','{}'))||{}}catch(e){layout={}}
