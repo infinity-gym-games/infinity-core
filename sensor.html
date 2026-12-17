@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>فحص الحساس</title>
+<style>
+body{margin:0;background:#050914;color:#eaf6ff;font-family:system-ui,sans-serif;text-align:center;padding:24px 16px}
+button{font:inherit;font-size:22px;font-weight:700;padding:16px 34px;border-radius:14px;border:0;background:#19b6e8;color:#fff}
+#res{font-size:30px;font-weight:800;margin:26px 0;line-height:1.6;color:#ffcf4d}
+#info{font-size:16px;line-height:2;direction:ltr;opacity:.8}
+</style>
+</head>
+<body>
+<h2>فحص حساس الحركة</h2>
+<p>دوس ابدأ، وبعدين لف الموبايل يمين وشمال لمدة 6 ثواني.</p>
+<button id="go">ابدأ الفحص</button>
+<div id="res"></div>
+<div id="info"></div>
+<script>
+const $=id=>document.getElementById(id);
+$('go').onclick=async()=>{
+  $('go').disabled=true;$('res').textContent='لف الموبايل دلوقتي...';
+  for(const E of[window.DeviceOrientationEvent,window.DeviceMotionEvent])
+    if(E&&E.requestPermission){try{await E.requestPermission()}catch(e){}}
+  let oN=0,aN=0,tN=0,gN=0,aMin=1e9,aMax=-1e9,last=null,turn=0,gMax=0;
+  const onO=e=>{oN++;if(e.beta!==null)tN++;if(e.alpha!==null){aN++;if(last!==null){let d=Math.abs(e.alpha-last);if(d>180)d=360-d;turn+=d}last=e.alpha}};
+  const onM=e=>{const r=e.rotationRate;if(r&&r.alpha!==null){gN++;gMax=Math.max(gMax,Math.abs(r.alpha||0),Math.abs(r.beta||0),Math.abs(r.gamma||0))}};
+  addEventListener('deviceorientation',onO);addEventListener('devicemotion',onM);
+  setTimeout(()=>{
+    removeEventListener('deviceorientation',onO);removeEventListener('devicemotion',onM);
+    let v;
+    if(aN>5&&turn>15)v='النتيجة: أ<br>الحساس شغال';
+    else if(gN>5&&gMax>5)v='النتيجة: ب<br>في جيروسكوب بس الاتجاه مش واصل';
+    else if(tN>5)v='النتيجة: ج<br>ميل بس، مفيش لف';
+    else v='النتيجة: د<br>مفيش أي قراءة';
+    $('res').innerHTML=v;
+    $('info').textContent='orientation '+oN+' / alpha '+aN+' / turn '+Math.round(turn)+' / gyro '+gN+' / max '+Math.round(gMax);
+    $('go').disabled=false;
+  },6000);
+};
+</script>
+</body>
+</html>

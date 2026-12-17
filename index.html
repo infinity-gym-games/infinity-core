@@ -41,15 +41,22 @@ p.help{max-width:420px;font-size:13px;line-height:1.8;opacity:.85}
 #super{right:14px;bottom:calc(126px + env(safe-area-inset-bottom));width:96px;height:56px;font-size:13px;padding:4px;background:linear-gradient(90deg,#b9860b,#ffcf4d);color:#211400;box-shadow:0 0 22px #ffc94a}
 #center,#pause{top:calc(92px + env(safe-area-inset-top));font-size:13px;padding:8px 11px}
 #center{right:12px}#pause{left:12px}
+#auto{left:12px;top:calc(136px + env(safe-area-inset-top));font-size:13px;padding:8px 11px}
+#auto.on{border-color:#ffc94a;background:rgba(120,85,0,.85)}
 #range{width:100%;max-width:300px;direction:ltr}
+#rotate{position:fixed;inset:0;z-index:6;display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px;background:#050914;font-size:24px;font-weight:800;text-align:center;padding:20px}
+@media (orientation:portrait){body.playing #rotate{display:flex}}
+@media (orientation:landscape){.screen{gap:9px}.logo{width:84px;height:84px;border-radius:18px}h1{font-size:26px}.pick{padding:7px 12px}}
 </style>
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
 <canvas id="game"></canvas>
+<div id="rotate"><div style="font-size:64px">⟳</div>اقلب الموبايل بالعرض</div>
 
 <div id="hud" hidden>
   <button id="pause">إيقاف</button>
+  <button id="auto"></button>
   <button id="center">الباب قدامي</button>
   <button id="super" hidden>ضربة خارقة</button>
   <button id="fire">اضرب</button>
@@ -189,7 +196,7 @@ function updateAim(dt){
 /* بُعد العدسة: في وضع الكاميرا لازم يطابق الكاميرا عشان الأهداف تفضل ثابتة */
 function lens(){
   const vw=video.videoWidth,vh=video.videoHeight;
-  F=(place==='cam'&&vw?Math.max(W/vw,H/vh)*Math.max(vw,vh)*.78:Math.max(W,H)*.72)*fovK;
+  F=(place==='cam'&&vw?Math.max(W/vw,H/vh)*Math.max(vw,vh)*.78:W>H?W*.6:H*.72)*fovK;
 }
 
 /* ---------- الإسقاط ثلاثي الأبعاد ---------- */
@@ -206,7 +213,7 @@ function poly(pts,fill,stroke,lw){
 }
 
 /* ---------- حالة اللعبة ---------- */
-const FLOOR=-2,DOOR=12,CORE={x:0,y:-1.45,z:4,r:.5};
+const FLOOR=-2,DOOR=12,CORE={x:0,y:-1.45,z:5,r:.5};
 let S=null,state='menu',weapon='pistol',place='room',T=0;
 function newGame(){
   S={wave:0,score:0,coins:0,hp:100,power:1,bombs:1,combo:0,charge:0,ammo:0,mag:weapon==='pistol'?12:5,cd:0,reloading:0,draw:0,drawing:false,holding:false,recoil:0,freeze:0,flash:0,hurt:0,wobble:0,halo:0,robots:[],fx:[],beams:[],queue:[],spawnT:0,waveEnd:0,banner:'',bannerT:0,warn:0,tiltReady:true};
@@ -279,6 +286,19 @@ function fire(power){
     for(const h of list){damage(h.r,dmg,h.eye);S.combo++;S.charge=Math.min(100,S.charge+(h.eye?11:7))}
   }else S.combo=0;
 }
+/* الإطلاق التلقائي: يضرب لوحده لما النيشان يبقى على روبوت، ويعمّر لوحده */
+let autoFire=store.get('ic_auto','0')==='1';
+function autoShoot(){
+  if(S.reloading>0)return;
+  if(S.ammo<=0){reload();return}
+  const on=targets().length>0;
+  if(weapon==='pistol'){if(on&&S.cd===0){fire(0);S.cd=.3}return}
+  if(!on){S.drawing=false;S.draw=0;return}
+  if(!S.drawing){if(S.cd===0){S.drawing=true;sfx.draw()}}
+  else if(S.draw>=.7){const p=S.draw;S.drawing=false;S.draw=0;fire(p)}
+}
+function showAuto(){$('auto').textContent=autoFire?'الضرب: تلقائي':'الضرب: يدوي';$('auto').classList.toggle('on',autoFire)}
+function toggleAuto(){autoFire=!autoFire;store.set('ic_auto',autoFire?'1':'0');if(S){S.holding=S.drawing=false;S.draw=0}showAuto()}
 function reload(){if(state!=='play'||S.reloading>0||S.ammo===S.mag)return;S.reloading=1;S.drawing=false;S.draw=0;sfx.reload()}
 function superShot(){
   if(state!=='play'||S.charge<100)return;S.charge=0;sfx.super();buzz([60,40,60,40,300]);S.halo=1;S.flash=1.6;shake=26;
@@ -295,7 +315,8 @@ function update(dt){
   if(aim.gyro){if(aim.pitch<-48*D){if(S.tiltReady){reload();S.tiltReady=false}}else if(aim.pitch>-30*D)S.tiltReady=true}
   if(S.reloading>0){S.reloading-=dt*(weapon==='bow'?.8:1.1);if(S.reloading<=0){S.reloading=0;S.ammo=S.mag}}
   if(S.drawing)S.draw=Math.min(1,S.draw+dt*1.35);
-  if(S.holding&&weapon==='pistol'&&S.cd===0&&S.ammo>0)fire(0);
+  if(autoFire)autoShoot();
+  else if(S.holding&&weapon==='pistol'&&S.cd===0&&S.ammo>0)fire(0);
   if(S.queue.length&&S.freeze===0){S.spawnT-=dt;if(S.spawnT<=0){spawn(S.queue.shift());S.spawnT=Math.max(.55,2.3-S.wave*.13)*rnd(.8,1.2)}}
   for(const r of [...S.robots]){
     r.hit=Math.max(0,r.hit-dt);
@@ -456,8 +477,8 @@ function drawFx(){
   g.restore();g.globalAlpha=1;
 }
 function drawWeapon(){
-  const u=Math.min(W,H*.62)/390,k=S.recoil,drop=S.reloading>0?Math.sin(Math.PI*(1-S.reloading))*150*u:0;
-  const tx=AX(),ty=AY(),bx=CX+aim.x*.35,ang=clamp(Math.atan2(tx-bx,H-ty),-.75,.75),len=(weapon==='bow'?235:212)*u;
+  const wide=W>H,u=wide?H/720:Math.min(W,H*.62)/390,k=S.recoil,drop=S.reloading>0?Math.sin(Math.PI*(1-S.reloading))*150*u:0;
+  const tx=AX(),ty=AY(),bx=CX+(wide?W*.2:0)+aim.x*.35,ang=clamp(Math.atan2(tx-bx,H-ty),-.75,.75),len=(weapon==='bow'?235:212)*u;
   const muzzle={x:bx+Math.sin(ang)*len,y:H-Math.cos(ang)*len};
   for(const b of S.beams){const a=1-b.age/.16;g.save();g.globalCompositeOperation='lighter';g.lineCap='round';
     if(b.bow){limb(muzzle.x,muzzle.y,tx,ty,9*a+1,'rgba(255,190,70,'+a+')');limb(muzzle.x,muzzle.y,tx,ty,3*a,'#fff')}
@@ -519,7 +540,7 @@ function drawHud(){
   g.fillStyle=c;g.beginPath();g.arc(x,y,2.5,0,TAU);g.fill();
   if(S.draw>0){g.strokeStyle=S.draw>.85?'#ffcf4d':'#35d8ff';g.lineWidth=4;g.beginPath();g.arc(x,y,R+13,-Math.PI/2,-Math.PI/2+S.draw*TAU);g.stroke()}
   g.textAlign='center';g.font='bold 15px system-ui';
-  g.fillStyle=S.ammo?'#eaf6ff':'#ff6b6b';g.fillText(S.reloading?'بيعمّر...':S.ammo+' / '+S.mag,CX,H-14);
+  g.fillStyle=S.ammo?'#eaf6ff':'#ff6b6b';g.fillText(S.reloading?'بيعمّر...':S.ammo+' / '+S.mag,W>H?CX+W*.2:CX,H-14);
   // أسهم للروبوتات اللي برا الشاشة
   for(const r of S.robots){const c3=toCam(r.x,r.y+r.k.h/2,r.z);const px=c3[2]>.3?CX+F*c3[0]/c3[2]:(c3[0]<0?-1:W+1);
     if(px<0||px>W){const s=px<0?-1:1,ex=CX+s*(W/2-14),ey=CY+60;g.fillStyle='#ff4d4d';g.beginPath();g.moveTo(ex+s*9,ey);g.lineTo(ex-s*6,ey-10);g.lineTo(ex-s*6,ey+10);g.fill()}}
@@ -546,7 +567,7 @@ function draw(){
   drawWeapon();drawHud();
 }
 let last=performance.now();
-function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(state!=='paused'){update(dt);draw()}requestAnimationFrame(loop)}
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;document.body.classList.toggle('playing',state==='play');if(state!=='paused'&&!(state==='play'&&H>W)){update(dt);draw()}requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 
 /* ---------- الشاشات والتحكم ---------- */
@@ -564,11 +585,16 @@ async function askGyro(DO){
   if(DO&&typeof DO.requestPermission==='function'){try{ok=await DO.requestPermission()==='granted'}catch(e){ok=false}}
   addEventListener('deviceorientation',onOrient);return ok;
 }
+function goLandscape(){
+  try{const r=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();
+    if(r)r.then(()=>screen.orientation.lock('landscape')).catch(()=>{})}catch(e){}
+}
+addEventListener('orientationchange',()=>setTimeout(()=>{size();if(state==='play')recenter()},450));
 async function start(){
   initAudio();
   // الآيفون لازم يطلب إذن الحركة من ضغطة الزرار
   let allowed=true;const DO=window.DeviceOrientationEvent;
-  allowed=await askGyro(DO);
+  const asking=askGyro(DO);goLandscape();allowed=await asking;
   let camOk=true;if(place==='cam')camOk=await startCam();else stopCam();
   wake();newGame();state='play';show(null);recenter();
   setTimeout(()=>{if(state!=='play')return;if(!aim.gyro)toast(allowed?'مفيش جيروسكوب: اسحب بصباعك':'اسمح بحساس الحركة، أو اسحب بصباعك');else{recenter();if(!camOk)toast('الكاميرا ما فتحتش')}},900);
@@ -604,12 +630,12 @@ $('range').oninput=e=>{fovK=+e.target.value;store.set('ic_fov',fovK);lens();draw
 document.querySelectorAll('.pick').forEach(b=>b.onclick=()=>{
   const k=b.dataset.w?'w':b.dataset.c?'c':'m';b.parentNode.querySelectorAll('.pick').forEach(o=>o.classList.toggle('on',o===b));
   if(k==='w')weapon=b.dataset.w;else if(k==='c'){control=b.dataset.c;store.set('ic_control',control)}else place=b.dataset.m;initAudio();sfx.hit()});
-function trigDown(){if(state!=='play')return;initAudio();
+function trigDown(){if(state!=='play'||autoFire)return;initAudio();
   if(weapon==='pistol'){S.holding=true;fire(0)}
   else if(!S.reloading){if(S.ammo<=0)fire(0);else if(S.cd===0){S.drawing=true;sfx.draw()}}}
 function trigUp(cancel){if(!S)return;S.holding=false;if(S.drawing){const p=S.draw;S.drawing=false;S.draw=0;if(!cancel&&state==='play')fire(p)}}
 const press=(id,fn)=>$(id).addEventListener('pointerdown',e=>{e.preventDefault();fn()});
-press('fire',trigDown);press('reload',reload);press('bomb',bomb);press('super',superShot);press('center',recenter);press('pause',pause);
+press('fire',trigDown);press('reload',reload);press('bomb',bomb);press('super',superShot);press('center',recenter);press('pause',pause);press('auto',toggleAuto);showAuto();
 for(const ev of['pointerup','pointercancel'])$('fire').addEventListener(ev,()=>trigUp(ev==='pointercancel'));
 let drag=null;
 cv.addEventListener('pointerdown',e=>{if(state!=='play')return;if(useGyro()){trigDown();drag={id:e.pointerId,fire:true}}else drag={id:e.pointerId,x:e.clientX,y:e.clientY}});
