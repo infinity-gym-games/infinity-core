@@ -42,14 +42,18 @@ p.help{max-width:420px;font-size:13px;line-height:1.8;opacity:.85}
 #bomb{left:14px;bottom:calc(104px + env(safe-area-inset-bottom));width:74px;height:74px;border-radius:50%;font-size:13px;padding:4px}
 #super{right:14px;bottom:calc(126px + env(safe-area-inset-bottom));width:96px;height:56px;font-size:13px;padding:4px;background:linear-gradient(90deg,#b9860b,#ffcf4d);color:#211400;box-shadow:0 0 22px #ffc94a}
 #pause{background:#a8293a!important;border-color:#ff8b98;font-size:15px!important}
-#center,#pause{top:calc(92px + env(safe-area-inset-top));font-size:13px;padding:8px 11px}
+#center,#pause{top:calc(48px + env(safe-area-inset-top));font-size:13px;padding:8px 11px}
 #center{right:12px}#pause{left:12px}
-#auto{left:12px;top:calc(136px + env(safe-area-inset-top));font-size:13px;padding:8px 11px}
+#auto{left:12px;top:calc(96px + env(safe-area-inset-top));font-size:13px;padding:8px 11px}
 #auto.on{border-color:#ffc94a;background:rgba(120,85,0,.85)}
-#range{width:100%;max-width:300px;direction:ltr}
+#range,#lag{width:100%;max-width:300px;direction:ltr}
 #rotate{position:fixed;inset:0;z-index:6;display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px;background:#050914;font-size:24px;font-weight:800;text-align:center;padding:20px}
 @media (orientation:portrait){body.playing #rotate{display:flex}}
 @media (orientation:landscape){.screen{gap:9px}.logo{width:84px;height:84px;border-radius:18px}h1{font-size:26px}.pick{padding:7px 12px}}
+#editbar{position:fixed;z-index:4;left:50%;top:8px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;white-space:nowrap;background:#06101fee;border:1px solid #ffc94a;border-radius:14px;padding:6px 10px;font-size:13px}
+#editbar button{padding:7px 12px}
+body.editing #hud button{border:2px dashed #ffc94a}
+@media (orientation:portrait){body.editing #rotate{display:flex}}
 </style>
 </head>
 <body>
@@ -66,6 +70,8 @@ p.help{max-width:420px;font-size:13px;line-height:1.8;opacity:.85}
   <button id="bomb">تجميد</button>
   <button id="reload">تعمير</button>
 </div>
+
+<div id="editbar" hidden>اسحب الزراير<button id="saveLay">حفظ</button><button id="resetLay">الأصلي</button></div>
 
 <div class="screen" id="menu">
   <img class="logo" src="icon.png" alt="مسدس VS قوس">
@@ -87,7 +93,7 @@ p.help{max-width:420px;font-size:13px;line-height:1.8;opacity:.85}
     <button class="pick" data-m="cam">أوضتك<small>بالكاميرا</small></button>
   </div>
   <button class="go" id="start">ابدأ المعركة</button>
-  <div class="row"><button class="vib"></button><button id="exit">خروج من اللعبة</button></div>
+  <div class="row"><button class="vib"></button><button id="exit">خروج من اللعبة</button><button class="layout">أماكن الزراير</button></div>
   <div class="label" id="best"></div>
   <p class="help">امسك الموبايل قدامك ووجّهه للمكان اللي عايز الباب فيه. الباب والكورة والروبوتات ثابتين في الأوضة، وإنت بتلف الموبايل عليهم. اضرب في <b>عين الروبوت</b> يتفجّر مرة واحدة. ميّل الموبايل لتحت عشان تعمّر.</p>
 </div>
@@ -103,12 +109,15 @@ p.help{max-width:420px;font-size:13px;line-height:1.8;opacity:.85}
 
 <div class="screen" id="paused" hidden>
   <h2>اللعبة واقفة</h2>
-  <div class="label">ثبات المكان: لو الأهداف بتزحلق مع الكاميرا حرّك ده</div>
+  <div class="camset wide"><div class="label">مقاس الحركة: لو الأهداف بتتحرك أكتر أو أقل من الأوضة</div>
   <input id="range" type="range" min="0.6" max="1.5" step="0.05">
+  <div class="label">التوقيت: لو الأهداف بتسبق الكاميرا أو بتتأخر عنها</div>
+  <input id="lag" type="range" min="0" max="250" step="10"></div>
   <button class="wide" id="mode"></button>
   <button class="go" id="resume">كمّل اللعب</button>
   <button class="wide" id="quit">القائمة الرئيسية</button>
   <button class="wide vib"></button>
+  <button class="wide layout">تعديل أماكن الزراير</button>
 </div>
 
 <div class="screen" id="over" hidden>
@@ -171,7 +180,7 @@ const norm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return[a[0]/l,a[1]/l,a[2]/l
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const P0=-5*D;
 const base=()=>({r:[1,0,0],u:[0,Math.cos(P0),-Math.sin(P0)],f:[0,Math.sin(P0),Math.cos(P0)]});
-let view=base(),raw=null;
+let view=base(),raw=null,hist=[],lag=+store.get('ic_lag',90);
 function onOrient(e){
   if(e.alpha===null||e.beta===null||e.gamma===null)return;
   const a=e.alpha*D,b=e.beta*D,c=e.gamma*D;
@@ -179,7 +188,13 @@ function onOrient(e){
   const X=[cA*cG-sA*sB*sG,cG*sA+cA*sB*sG,-cB*sG],Y=[-cB*sA,cA*cB,sB],Z=[cA*sG+cG*sA*sB,sA*sG-cA*cG*sB,cB*cG];
   const o=((screen.orientation&&screen.orientation.angle)||window.orientation||0)*D,co=Math.cos(o),so=Math.sin(o);
   raw={r:X.map((v,i)=>v*co-Y[i]*so),u:X.map((v,i)=>v*so+Y[i]*co),f:Z.map(v=>-v)};
+  const now=performance.now();hist.push({t:now,v:raw});while(hist.length>2&&hist[0].t<now-600)hist.shift();
   if(!aim.gyro){aim.gyro=true;recenter()}
+}
+/* صورة الكاميرا بتوصل متأخرة، فبنأخر الرسم بنفس المقدار عشان يمشوا مع بعض */
+function sample(){
+  if(place!=='cam'||!hist.length)return raw;
+  const t=performance.now()-lag;let v=hist[0].v;for(const h of hist){if(h.t>t)break;v=h.v}return v;
 }
 /* من اتجاهات الأرض لاتجاهات اللعبة: الباب قدام */
 function toGame(v){const s=Math.sin(aim.heading),c=Math.cos(aim.heading);return[v[0]*c-v[1]*s,v[2],v[0]*s+v[1]*c]}
@@ -190,10 +205,10 @@ function recenter(){
   aim.heading=Math.atan2(h[0],h[1]);view={r:toGame(raw.r),u:toGame(raw.u),f:toGame(raw.f)};
 }
 function updateAim(dt){
-  const k=1-Math.exp(-dt*28);
-  if(raw){
+  const k=1-Math.exp(-dt*(place==='cam'?45:28)),src=sample();
+  if(src){
     const mix=(a,b)=>a.map((v,i)=>v+(b[i]-v)*k);
-    const f=norm(mix(view.f,toGame(raw.f))),r0=mix(view.r,toGame(raw.r)),d=dot(r0,f);
+    const f=norm(mix(view.f,toGame(src.f))),r0=mix(view.r,toGame(src.r)),d=dot(r0,f);
     const r=norm(r0.map((v,i)=>v-f[i]*d));view={f,r,u:cross(f,r)};
   }
   aim.pitch=Math.asin(clamp(view.f[1],-1,1));
@@ -202,7 +217,7 @@ function updateAim(dt){
 /* بُعد العدسة: في وضع الكاميرا لازم يطابق الكاميرا عشان الأهداف تفضل ثابتة */
 function lens(){
   const vw=video.videoWidth,vh=video.videoHeight;
-  F=(place==='cam'&&vw?Math.max(W/vw,H/vh)*Math.max(vw,vh)*.78:W>H?W*.6:H*.72)*fovK;
+  F=(place==='cam'&&vw?Math.max(W/vw,H/vh)*Math.max(vw,vh)*.75:W>H?W*.6:H*.72)*fovK;
 }
 
 /* ---------- الإسقاط ثلاثي الأبعاد ---------- */
@@ -305,7 +320,7 @@ function autoShoot(){
   else if(S.draw>=.7){const p=S.draw;S.drawing=false;S.draw=0;fire(p)}
 }
 function showAuto(){$('auto').textContent=autoFire?'الضرب: تلقائي':'الضرب: يدوي';$('auto').classList.toggle('on',autoFire)}
-function toggleAuto(){autoFire=!autoFire;store.set('ic_auto',autoFire?'1':'0');if(S){S.holding=S.drawing=false;S.draw=0}showAuto()}
+function toggleAuto(){if(state!=='play')return;autoFire=!autoFire;store.set('ic_auto',autoFire?'1':'0');if(S){S.holding=S.drawing=false;S.draw=0}showAuto()}
 function reload(){if(state!=='play'||S.reloading>0||S.ammo===S.mag)return;S.reloading=1;S.drawing=false;S.draw=0;sfx.reload()}
 function superShot(){
   if(state!=='play'||S.charge<100)return;S.charge=0;sfx.super();buzz([60,40,60,40,300]);S.halo=1;S.flash=1.6;shake=26;
@@ -315,7 +330,7 @@ function bomb(){if(state!=='play'||S.bombs<1||S.freeze>0)return;S.bombs--;S.free
 
 function update(dt){
   T+=dt;lens();updateAim(dt);
-  shake*=Math.exp(-dt*9);sx=vib?rnd(-1,1)*shake:0;sy=vib?rnd(-1,1)*shake:0;
+  shake*=Math.exp(-dt*9);const sk=vib&&place!=='cam'?shake:0;sx=rnd(-1,1)*sk;sy=rnd(-1,1)*sk;
   if(state!=='play')return;
   S.cd=Math.max(0,S.cd-dt);S.recoil*=Math.exp(-dt*11);S.flash=Math.max(0,S.flash-dt*7);S.hurt=Math.max(0,S.hurt-dt*1.6);
   S.wobble=Math.max(0,S.wobble-dt*1.3);S.halo=Math.max(0,S.halo-dt*.8);S.freeze=Math.max(0,S.freeze-dt);S.bannerT=Math.max(0,S.bannerT-dt);
@@ -534,12 +549,13 @@ function drawWeapon(){
 function drawHud(){
   const col=coreColor(),top=12+(window.navigator.standalone?34:0);
   g.save();g.direction='rtl';
-  g.font='bold 14px system-ui';g.textAlign='right';g.fillStyle='#eaf6ff';g.fillText('الكورة '+Math.ceil(S.hp)+'%',W-14,top+12);
-  g.textAlign='left';g.fillText('النقاط '+S.score,14,top+12);
-  rr(14,top+20,W-28,11,6,'#000a');rr(14+(W-28)*(1-S.hp/100),top+20,(W-28)*S.hp/100,11,6,col);
-  rr(14,top+36,W-28,5,3,'#0008');rr(14+(W-28)*(1-S.charge/100),top+36,(W-28)*S.charge/100,5,3,'#ffcf4d');
-  g.textAlign='right';g.font='12px system-ui';g.fillText('الموجة '+S.wave+'  ·  فاضل '+(S.queue.length+S.robots.length),W-14,top+57);
-  if(S.combo>1){g.textAlign='left';g.fillStyle='#ffcf4d';g.font='bold 14px system-ui';g.fillText('ورا بعض ×'+S.combo,14,top+57)}
+  const bw=Math.min(170,W*.24),bx0=W-14-bw;
+  g.font='bold 12px system-ui';g.textAlign='right';g.fillStyle='#eaf6ff';g.fillText('الكورة '+Math.ceil(S.hp)+'%',W-14,top);
+  rr(bx0,top+5,bw,7,4,'#000a');rr(bx0+bw*(1-S.hp/100),top+5,bw*S.hp/100,7,4,col);
+  rr(bx0,top+15,bw,4,2,'#0008');rr(bx0+bw*(1-S.charge/100),top+15,bw*S.charge/100,4,2,'#ffcf4d');
+  g.font='11px system-ui';g.fillStyle='#eaf6ff';g.fillText('الموجة '+S.wave+'  ·  فاضل '+(S.queue.length+S.robots.length),W-14,top+32);
+  g.textAlign='left';g.font='bold 12px system-ui';g.fillText('النقاط '+S.score,14,top);
+  if(S.combo>1){g.fillStyle='#ffcf4d';g.fillText('ورا بعض ×'+S.combo,14,top+16)}
   // النيشان
   const on=targets()[0],x=AX(),y=AY(),c=on?(on.eye?'#ffe14a':'#ff5a4a'):'#bff4ff',R=19+S.recoil*10-S.draw*7;
   g.strokeStyle=c;g.lineWidth=2;g.beginPath();g.arc(x,y,R,0,TAU);g.stroke();
@@ -553,7 +569,7 @@ function drawHud(){
     if(px<0||px>W){const s=px<0?-1:1,ex=CX+s*(W/2-14),ey=CY+60;g.fillStyle='#ff4d4d';g.beginPath();g.moveTo(ex+s*9,ey);g.lineTo(ex-s*6,ey-10);g.lineTo(ex-s*6,ey+10);g.fill()}}
   const dc=toCam(0,FLOOR+1.4,DOOR),dx=dc[2]>.3?CX+F*dc[0]/dc[2]:(dc[0]<0?-1:W+1);
   if(dx<0||dx>W){g.textAlign='center';g.font='bold 15px system-ui';g.fillStyle='#8ff4ff';g.fillText(dx<0?'◀ الباب هنا':'الباب هنا ▶',dx<0?70:W-70,CY+100)}
-  if(S.bannerT>0){g.globalAlpha=Math.min(1,S.bannerT*2);g.font='bold 28px system-ui';g.fillStyle='#fff';g.shadowColor=col;g.shadowBlur=18;g.fillText(S.banner,CX,H*.24);g.shadowBlur=0;g.globalAlpha=1}
+  if(S.bannerT>0){g.globalAlpha=Math.min(1,S.bannerT*2);g.textAlign='center';g.font='bold 20px system-ui';g.fillStyle='#fff';g.shadowColor=col;g.shadowBlur=18;g.fillText(S.banner,CX,H*.15);g.shadowBlur=0;g.globalAlpha=1}
   if(S.freeze>0){g.fillStyle='rgba(120,210,255,.13)';g.fillRect(0,0,W,H)}
   if(S.hurt>0){g.fillStyle='rgba(255,30,50,'+S.hurt*.28+')';g.fillRect(0,0,W,H)}
   if(S.flash>1){g.fillStyle='rgba(255,255,255,'+(S.flash-1)+')';g.fillRect(0,0,W,H)}
@@ -583,7 +599,7 @@ async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch(
 function show(id){for(const s of['menu','shop','paused','over'])$(s).hidden=s!==id;$('hud').hidden=!!id}
 function toast(m){if(S){S.banner=m;S.bannerT=2.8}}
 async function startCam(){
-  try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});video.srcObject=st;video.style.display='block';await video.play();return true}
+  try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}},audio:false});video.srcObject=st;video.style.display='block';await video.play();return true}
   catch(e){return false}
 }
 function stopCam(){if(video.srcObject){video.srcObject.getTracks().forEach(t=>t.stop());video.srcObject=null}video.style.display='none'}
@@ -625,7 +641,7 @@ function gameOver(){
   sfx.boom(true);buzz(500);show('over');showBest();
 }
 function toMenu(){state='menu';S=null;stopCam();leaveFull();show('menu');showBest()}
-function pause(){if(state!=='play')return;state='paused';S.holding=S.drawing=false;S.draw=0;$('range').value=fovK;showMode();show('paused')}
+function pause(){if(state!=='play')return;state='paused';S.holding=S.drawing=false;S.draw=0;$('range').value=fovK;$('lag').value=lag;document.querySelector('.camset').hidden=place!=='cam';showMode();show('paused')}
 const showMode=()=>{$('mode').textContent='التنشين: '+(control==='gyro'?'بالجيروسكوب':'بإيدي')+' (دوس للتغيير)'};
 $('mode').onclick=async()=>{control=control==='gyro'?'touch':'gyro';store.set('ic_control',control);showMode();if(control==='gyro')await askGyro(window.DeviceOrientationEvent)};
 document.querySelectorAll('[data-c]').forEach(o=>o.classList.toggle('on',o.dataset.c===control));
@@ -642,7 +658,7 @@ function trigDown(){if(state!=='play'||autoFire)return;initAudio();
   else if(!S.reloading){if(S.ammo<=0)fire(0);else if(S.cd===0){S.drawing=true;sfx.draw()}}}
 function trigUp(cancel){if(!S)return;S.holding=false;if(S.drawing){const p=S.draw;S.drawing=false;S.draw=0;if(!cancel&&state==='play')fire(p)}}
 const press=(id,fn)=>$(id).addEventListener('pointerdown',e=>{e.preventDefault();fn()});
-press('fire',trigDown);press('reload',reload);press('bomb',bomb);press('super',superShot);press('center',recenter);$('pause').onclick=pause;$('auto').onclick=toggleAuto;showAuto();
+press('fire',trigDown);press('reload',reload);press('bomb',bomb);press('super',superShot);press('center',()=>{if(state==='play')recenter()});$('pause').onclick=pause;$('auto').onclick=toggleAuto;showAuto();
 function showVib(){document.querySelectorAll('.vib').forEach(b=>b.textContent=vib?'الهزاز: شغال':'الهزاز: مقفول')}
 document.querySelectorAll('.vib').forEach(b=>b.onclick=()=>{vib=!vib;store.set('ic_vib',vib?'1':'0');shake=sx=sy=0;showVib();buzz(60)});showVib();
 function leaveFull(){try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}catch(e){}}
@@ -655,6 +671,30 @@ cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId||drag.fire
 for(const ev of['pointerup','pointercancel'])cv.addEventListener(ev,e=>{if(drag&&drag.id===e.pointerId){if(drag.fire)trigUp(ev==='pointercancel');drag=null}});
 addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat)trigDown()});addEventListener('keyup',e=>{if(e.code==='Space')trigUp()});
 addEventListener('contextmenu',e=>e.preventDefault());
+$('lag').oninput=e=>{lag=+e.target.value;store.set('ic_lag',lag)};
+/* أماكن الزراير: كل واحد يرتبها على مزاجه */
+let layout={},editFrom='menu',moving=null;
+try{layout=JSON.parse(store.get('ic_layout','{}'))||{}}catch(e){layout={}}
+function applyLayout(){
+  for(const b of $('hud').querySelectorAll('button')){const p=layout[b.id];
+    Object.assign(b.style,p?{left:p[0]*100+'%',top:p[1]*100+'%',right:'auto',bottom:'auto',translate:'-50% -50%'}:{left:'',top:'',right:'',bottom:'',translate:''})}
+}
+function editLayout(){
+  editFrom=state==='paused'?'paused':'menu';state='edit';show(null);$('editbar').hidden=false;document.body.classList.add('editing');
+  $('super').hidden=false;showAuto();if(!$('bomb').textContent)$('bomb').textContent='تجميد';
+}
+function endEdit(){
+  store.set('ic_layout',JSON.stringify(layout));moving=null;$('editbar').hidden=true;document.body.classList.remove('editing');
+  $('super').hidden=!(S&&S.charge>=100);state=editFrom;show(editFrom);
+}
+document.querySelectorAll('.layout').forEach(b=>b.onclick=editLayout);
+$('saveLay').onclick=endEdit;
+$('resetLay').onclick=()=>{layout={};applyLayout()};
+$('hud').addEventListener('pointerdown',e=>{if(state!=='edit')return;const b=e.target.closest('button');if(!b)return;e.preventDefault();e.stopPropagation();moving=b;b.setPointerCapture(e.pointerId)},true);
+$('hud').addEventListener('pointermove',e=>{if(state!=='edit'||!moving)return;
+  layout[moving.id]=[clamp(e.clientX,40,W-40)/W,clamp(e.clientY,30,H-30)/H];applyLayout()});
+for(const ev of['pointerup','pointercancel'])$('hud').addEventListener(ev,()=>moving=null);
+applyLayout();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else if(state!=='menu')wake()});
 </script>
 </body>
