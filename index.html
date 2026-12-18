@@ -62,6 +62,15 @@ p.help{max-width:420px;font-size:13px;line-height:1.8;opacity:.85}
 #editbar button{padding:7px 12px}
 body.editing #hud button{border:2px dashed #ffc94a}
 .alt{background:linear-gradient(90deg,#b9860b,#ffcf4d)!important;color:#211400;border-color:#ffe08a!important}
+#ammo{left:50%;top:calc(8px + env(safe-area-inset-top));translate:-50% 0;background:rgba(4,12,26,.5);border:0;border-radius:12px;padding:6px 9px;display:flex;flex-direction:column;align-items:center;gap:5px;direction:ltr}
+#hud #ammo{pointer-events:none}
+body.editing #hud #ammo{pointer-events:auto}
+.ammorow{display:flex;gap:5px;align-items:flex-end}
+#ammo i{display:block;transition:opacity .12s}
+#ammo i.off{opacity:.16}
+.bl{width:9px;height:22px;border-radius:5px 5px 2px 2px;background:linear-gradient(#7de8ff 0 24%,#ffd27a 24%,#c98a1a)}
+.ar{width:5px;height:32px;margin-top:9px;background:#cfd8e6;border-radius:2px;position:relative}
+.ar::before{content:'';position:absolute;top:-9px;left:-3.5px;border:6px solid transparent;border-top:0;border-bottom:10px solid #7de8ff}
 </style>
 </head>
 <body>
@@ -70,6 +79,7 @@ body.editing #hud button{border:2px dashed #ffc94a}
 <div id="rotate"><div style="font-size:64px">⟳</div>اقلب الموبايل بالعرض<small style="font-size:14px;opacity:.7">أو دوس على الشاشة</small></div>
 
 <div id="hud" hidden>
+  <button id="ammo" tabindex="-1"></button>
   <button id="pause">◀ رجوع</button>
   <button id="auto"></button>
   <button id="center">الباب قدامي</button>
@@ -233,7 +243,7 @@ function assist(){
   if(!S||state!=='play')return null;
   let best=null,bd=1e9;const ax=CX+aim.x,ay=CY+aim.y;
   for(const r of S.robots){const b=r.box;if(!b)continue;
-    const d=Math.hypot(b.ex-ax,b.ey-ay),Ra=Math.max(60,b.er*9);
+    const d=Math.hypot(b.ex-ax,b.ey-ay),Ra=Math.max(46,b.er*7);
     if(d<Ra&&d<bd){bd=d;best={d,Ra,dx:b.ex-ax,dy:b.ey-ay}}}
   return best;
 }
@@ -247,13 +257,14 @@ function updateAim(dt){
     let d=y-aim.last;d=Math.atan2(Math.sin(d),Math.cos(d));aim.last=y;
     const dp=p-aim.lastP;aim.lastP=p;aim.tilt=p-aim.p0;
     const turn=Math.hypot(d,dp)/dt/D;
-    if(Math.abs(p)<75*D)aim.yv+=d*gain*fr;
-    aim.pv=clamp(aim.pv+dp*gain*fr,-60*D,60*D);
-    if(as){const pull=(1-Math.exp(-2.2*dt))*clamp(1-turn/150,0,1);aim.yv+=Math.atan(as.dx/F)*pull;aim.pv=clamp(aim.pv-Math.atan(as.dy/F)*pull,-60*D,60*D)}
+    const away=as&&((d*gain*F)*as.dx+(-dp*gain*F)*as.dy)<0,f2=away?1:fr;
+    if(Math.abs(p)<75*D)aim.yv+=d*gain*f2;
+    aim.pv=clamp(aim.pv+dp*gain*f2,-60*D,60*D);
+    if(as&&!away){const pull=(1-Math.exp(-2.2*dt))*clamp(1-turn/22,0,1);aim.yv+=Math.atan(as.dx/F)*pull;aim.pv=clamp(aim.pv-Math.atan(as.dy/F)*pull,-60*D,60*D)}
     view=lookAt(euro(stY,aim.yv,dt),clamp(P0+euro(stP,aim.pv,dt),-75*D,75*D));
   }else{
     view=base();aim.tilt=0;
-    if(as){const pull=(1-Math.exp(-2.2*dt))*(aimPtr.id===null?.6:.2);aim.tx+=as.dx*pull;aim.ty+=as.dy*pull;limit()}
+    if(as){const pull=aimPtr.id===null?(1-Math.exp(-2.2*dt))*.6:0;aim.tx+=as.dx*pull;aim.ty+=as.dy*pull;limit()}
   }
   aim.x+=(aim.tx-aim.x)*k;aim.y+=(aim.ty-aim.y)*k;
 }
@@ -363,6 +374,13 @@ function autoShoot(){
   if(!S.drawing){if(S.lock>.15&&S.cd===0){S.drawing=true;sfx.draw()}}
   else if(S.draw>=.7){const p=S.draw;S.drawing=false;S.draw=0;fire(p)}
 }
+let ammoKey='';
+function renderAmmo(lit,mag,bow){
+  const key=(bow?'b':'p')+lit+'/'+mag;if(key===ammoKey)return;ammoKey=key;
+  const cls=bow?'ar':'bl',per=bow?mag:6;let h='';
+  for(let i=0;i<mag;i++){if(i%per===0)h+=(i?'</div>':'')+'<div class="ammorow">';h+='<i class="'+cls+(i<lit?'':' off')+'"></i>'}
+  $('ammo').innerHTML=h+'</div>';
+}
 function showAuto(){$('auto').textContent=autoFire?'الضرب: تلقائي':'الضرب: يدوي';$('auto').classList.toggle('on',autoFire)}
 function toggleAuto(){if(state!=='play')return;autoFire=!autoFire;store.set('ic_auto',autoFire?'1':'0');if(S){S.holding=S.drawing=false;S.draw=0}showAuto()}
 function reload(){if(state!=='play'||S.reloading>0||S.ammo===S.mag)return;S.reloading=1;S.drawing=false;S.draw=0;sfx.reload()}
@@ -404,6 +422,7 @@ function update(dt){
     else{S.waveEnd-=dt;if(S.waveEnd<=0)openShop()}
   }
   $('super').hidden=S.charge<100;
+  renderAmmo(S.reloading>0?Math.round((1-S.reloading)*S.mag):S.ammo,S.mag,weapon==='bow');
   $('bomb').textContent='تجميد ×'+S.bombs;$('bomb').style.opacity=S.bombs?1:.4;
   $('fire').textContent=weapon==='bow'?'شدّ وسيب':'اضرب';
 }
@@ -638,13 +657,13 @@ function drawHud(){
   g.fillStyle=c;g.beginPath();g.arc(x,y,2.5,0,TAU);g.fill();
   if(S.draw>0){g.strokeStyle=S.draw>.85?'#ffcf4d':'#35d8ff';g.lineWidth=4;g.beginPath();g.arc(x,y,R+13,-Math.PI/2,-Math.PI/2+S.draw*TAU);g.stroke()}
   g.textAlign='center';g.font='bold 15px system-ui';
-  g.fillStyle=S.ammo?'#eaf6ff':'#ff6b6b';g.fillText(S.reloading?'بيعمّر...':S.ammo+' / '+S.mag,W>H?CX+W*.2:CX,H-14);
+  g.fillStyle=S.ammo?'#eaf6ff':'#ff6b6b';if(S.ammo<=0&&!S.reloading){g.fillStyle='#ff6b6b';g.fillText('فاضية: ميّل لتحت للتعمير',W>H?CX+W*.2:CX,H-14)}
   // أسهم للروبوتات اللي برا الشاشة
   for(const r of S.robots){const c3=toCam(r.x,r.y+r.k.h/2,r.z);const px=c3[2]>.3?CX+F*c3[0]/c3[2]:(c3[0]<0?-1:W+1);
     if(px<0||px>W){const s=px<0?-1:1,ex=CX+s*(W/2-14),ey=CY+60;g.fillStyle='#ff4d4d';g.beginPath();g.moveTo(ex+s*9,ey);g.lineTo(ex-s*6,ey-10);g.lineTo(ex-s*6,ey+10);g.fill()}}
   const dc=toCam(0,FLOOR+1.4,DOOR),dx=dc[2]>.3?CX+F*dc[0]/dc[2]:(dc[0]<0?-1:W+1);
   if(dx<0||dx>W){g.textAlign='center';g.font='bold 15px system-ui';g.fillStyle='#8ff4ff';g.fillText(dx<0?'◀ الباب هنا':'الباب هنا ▶',dx<0?70:W-70,CY+100)}
-  if(S.bannerT>0){g.globalAlpha=Math.min(1,S.bannerT*2);g.textAlign='center';g.font='bold 20px system-ui';g.fillStyle='#fff';g.shadowColor=col;g.shadowBlur=18;g.fillText(S.banner,CX,H*.15);g.shadowBlur=0;g.globalAlpha=1}
+  if(S.bannerT>0){g.globalAlpha=Math.min(1,S.bannerT*2);g.textAlign='center';g.font='bold 20px system-ui';g.fillStyle='#fff';g.shadowColor=col;g.shadowBlur=18;g.fillText(S.banner,CX,H*.3);g.shadowBlur=0;g.globalAlpha=1}
   if(S.freeze>0){g.fillStyle='rgba(120,210,255,.13)';g.fillRect(0,0,W,H)}
   if(S.hurt>0){g.fillStyle='rgba(255,30,50,'+S.hurt*.28+')';g.fillRect(0,0,W,H)}
   if(S.flash>1){g.fillStyle='rgba(255,255,255,'+(S.flash-1)+')';g.fillRect(0,0,W,H)}
@@ -705,6 +724,7 @@ async function start(){
   setTimeout(()=>{if(state!=='play')return;
     if(control==='gyro'&&!aim.gyro){control='touch';syncControlUI();toast('موبايلك مش بيبعت الحساس: اسحب بصباعك');S.bannerT=4}
     else if(control==='gyro')recenter()},900);
+  setTimeout(()=>{if(state==='play'&&S&&S.wave===1)toast('لو الباب مش قدامك دوس «الباب قدامي»')},2800);
 }
 /* حفظ التقدّم: بعد كل موجة */
 const SAVE='ic_save';
@@ -775,7 +795,7 @@ fb.addEventListener('pointerdown',e=>{e.preventDefault();try{fb.setPointerCaptur
 for(const ev of['pointerup','pointercancel','lostpointercapture'])fb.addEventListener(ev,e=>fireOff(e.pointerId,ev!=='pointerup'));
 cv.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();
   if(!useGyro()&&aimPtr.id===null)aimPtr={id:e.pointerId,x:e.clientX,y:e.clientY};else fireOn(e.pointerId)});
-cv.addEventListener('pointermove',e=>{if(e.pointerId!==aimPtr.id)return;const f=fricOf(assist());
+cv.addEventListener('pointermove',e=>{if(e.pointerId!==aimPtr.id)return;const as=assist(),away=as&&((e.clientX-aimPtr.x)*as.dx+(e.clientY-aimPtr.y)*as.dy)<0,f=away?1:fricOf(as);
   aim.tx+=(e.clientX-aimPtr.x)*gain*f;aim.ty+=(e.clientY-aimPtr.y)*gain*f;aimPtr.x=e.clientX;aimPtr.y=e.clientY;limit()});
 for(const ev of['pointerup','pointercancel'])cv.addEventListener(ev,e=>{if(e.pointerId===aimPtr.id)aimPtr.id=null;else fireOff(e.pointerId,ev==='pointercancel')});
 addEventListener('gesturestart',e=>e.preventDefault());
@@ -790,7 +810,7 @@ function applyLayout(){
 }
 function editLayout(){
   editFrom=state==='paused'?'paused':'menu';state='edit';show(null);$('editbar').hidden=false;document.body.classList.add('editing');
-  $('super').hidden=false;showAuto();if(!$('bomb').textContent)$('bomb').textContent='تجميد';
+  $('super').hidden=false;renderAmmo(weapon==='bow'?5:12,weapon==='bow'?5:12,weapon==='bow');showAuto();if(!$('bomb').textContent)$('bomb').textContent='تجميد';
 }
 function endEdit(){
   store.set('ic_layout',JSON.stringify(layout));moving=null;$('editbar').hidden=true;document.body.classList.remove('editing');
