@@ -44,7 +44,9 @@ p.help{max-width:420px;font-size:13px;line-height:1.8;opacity:.85}
 #pause{background:#a8293a!important;border-color:#ff8b98;font-size:15px!important}
 #center,#pause{top:calc(48px + env(safe-area-inset-top));font-size:13px;padding:8px 11px}
 #center{right:12px}#pause{left:12px}
-#auto{left:12px;top:calc(96px + env(safe-area-inset-top));font-size:13px;padding:8px 11px}
+#auto{left:100px;bottom:calc(40px + env(safe-area-inset-bottom));font-size:13px;padding:8px 11px}
+#hud button:not(#ammo){scale:var(--bs,1)}
+#editbar input{width:90px;vertical-align:middle}
 #auto.on{border-color:#ffc94a;background:rgba(120,85,0,.85)}
 .sens{width:100%;max-width:420px}
 .gain{width:100%;max-width:340px;direction:ltr}
@@ -82,14 +84,14 @@ body.editing #hud #ammo{pointer-events:auto}
   <button id="ammo" tabindex="-1"></button>
   <button id="pause">◀ رجوع</button>
   <button id="auto"></button>
-  <button id="center">الباب قدامي</button>
+  <button id="center">ثبّت وضعية الإطلاق</button>
   <button id="super" hidden>ضربة خارقة</button>
   <button id="fire">اضرب</button>
   <button id="bomb">تجميد</button>
   <button id="reload">تعمير</button>
 </div>
 
-<div id="editbar" hidden>اسحب الزراير<button id="saveLay">حفظ</button><button id="resetLay">الأصلي</button></div>
+<div id="editbar" hidden>اسحب الزراير <label>الحجم <input type="range" id="bsz" min="0.7" max="1.3" step="0.05" value="1"></label><button id="saveLay">حفظ</button><button id="resetLay">الأصلي</button></div>
 
 <div class="screen" id="menu">
   <div class="col">
@@ -149,8 +151,8 @@ const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:v}ca
 const TAU=Math.PI*2,D=Math.PI/180;
 const rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v;
 let W=0,H=0,F=1,CX=0,CY=0;
-let Q=(()=>{const v=store.get('ic_gfx','auto');return v==='low'?0:v==='high'?2:((navigator.hardwareConcurrency||4)>=6?2:1)})();
-let gfx=store.get('ic_gfx','auto'),RS=1,ema=16,slowT=0;
+let Q=(()=>{const v=store.get('ic_gfx','low');return v==='low'?0:v==='high'?2:((navigator.hardwareConcurrency||4)>=6?2:1)})();
+let gfx=store.get('ic_gfx','low'),RS=1,ema=16,slowT=0;
 const bloomC=document.createElement('canvas'),bloomG=bloomC.getContext('2d'),vigC=document.createElement('canvas');
 function size(){
   const dpr=devicePixelRatio||1;RS=Q>=2?Math.min(dpr,2):Q===1?Math.min(dpr,1.5):1;
@@ -230,12 +232,12 @@ function euro(st,v,dt){
   const dx=(v-st.p)/dt;st.p=v;st.d+=(dx-st.d)*lpA(dt,1.2);
   return st.x+=(v-st.x)*lpA(dt,2.4+.09*Math.abs(st.d)/D);
 }
-function recenter(){
-  aim.x=aim.y=aim.tx=aim.ty=0;aim.yv=aim.pv=0;delete stY.p;delete stP.p;
-  if(!raw){view=base();return}
-  let h=raw.f;if(Math.hypot(h[0],h[1])<.3)h=raw.u;
+function recenter(r){
+  r=r||raw;aim.x=aim.y=aim.tx=aim.ty=0;aim.yv=aim.pv=0;delete stY.p;delete stP.p;
+  if(!r){view=base();return}
+  let h=r.f;if(Math.hypot(h[0],h[1])<.3)h=r.u;
   aim.heading=Math.atan2(h[0],h[1]);
-  const f=toGame(raw.f);aim.p0=Math.asin(clamp(f[1],-1,1));aim.lastP=aim.p0;aim.tilt=0;aim.last=Math.atan2(f[0],f[2]);view=base();
+  const f=toGame(r.f);aim.p0=Math.asin(clamp(f[1],-1,1));aim.lastP=aim.p0;aim.tilt=0;aim.last=Math.atan2(f[0],f[2]);view=base();
 }
 function lookAt(y,p){const cp=Math.cos(p),f=[cp*Math.sin(y),Math.sin(p),cp*Math.cos(y)],r=[Math.cos(y),0,-Math.sin(y)];return{f,r,u:cross(f,r)}}
 /* مساعد التنشين: لما النيشان يقرب من عين روبوت الحركة بتتقل وبيتشد ناحيتها بلطف */
@@ -310,6 +312,7 @@ function nextWave(){
   if(n%5===0)q.splice(q.length>>1,0,'boss');
   S.queue=q;S.spawnT=1.6;S.waveEnd=0;S.ammo=S.mag;S.reloading=0;S.drawing=false;S.holding=false;S.draw=0;
   S.banner=n%5===0?'الزعيم جاي!':'الموجة '+n;S.bannerT=2.2;sfx.wave();
+  S.lc=control==='gyro'?3:0;S.lcN=4;S.lcF=[0,0,0];S.lcU=[0,0,0];S.lcK=0;
 }
 function spawn(kind){
   const k=KINDS[kind],boss=kind==='boss',side=boss?0:rnd(-2.8,2.8);
@@ -349,7 +352,7 @@ function targets(){
   return list.sort((a,b)=>a.d-b.d);
 }
 function fire(power){
-  if(S.reloading>0||S.cd>0)return;
+  if(S.reloading>0||S.cd>0||S.lc>0)return;
   if(S.ammo<=0){sfx.empty();S.banner='ميّل لتحت أو دوس تعمير';S.bannerT=1.2;return}
   S.ammo--;const bow=weapon==='bow';
   S.cd=bow?.3:.2;S.recoil=1;shake=Math.max(shake,bow?5+power*7:4);S.flash=1;buzz(bow?40:18);
@@ -396,6 +399,13 @@ function update(dt){
   if(state!=='play')return;
   S.cd=Math.max(0,S.cd-dt);S.recoil*=Math.exp(-dt*11);S.flash=Math.max(0,S.flash-dt*7);S.hurt=Math.max(0,S.hurt-dt*1.6);
   S.wobble=Math.max(0,S.wobble-dt*1.3);S.halo=Math.max(0,S.halo-dt*.8);S.freeze=Math.max(0,S.freeze-dt);S.bannerT=Math.max(0,S.bannerT-dt);
+  if(S.lc>0){
+    S.lc-=dt;const n=Math.ceil(S.lc);if(n<S.lcN&&n>0){S.lcN=n;tone('sine',n===1?880:660,n===1?880:660,.12,.22)}
+    if(S.lc<=1&&raw){for(let i=0;i<3;i++){S.lcF[i]+=raw.f[i];S.lcU[i]+=raw.u[i]}S.lcK++}
+    if(S.lc<=0){S.lc=0;let r=null;
+      if(S.lcK>0){const nm=v=>{const m=Math.hypot(v[0],v[1],v[2])||1;return[v[0]/m,v[1]/m,v[2]/m]};r={f:nm(S.lcF),u:nm(S.lcU)}}
+      recenter(r);S.banner='ابدأ!';S.bannerT=.9;tone('square',660,1320,.3,.25)}
+    return}
   if(useGyro()){if(aim.tilt<-35*D){if(S.tiltReady){reload();S.tiltReady=false}}else if(aim.tilt>-20*D)S.tiltReady=true}
   if(S.reloading>0){S.reloading-=dt*(weapon==='bow'?.8:1.1);if(S.reloading<=0){S.reloading=0;S.ammo=S.mag}}
   if(S.drawing)S.draw=Math.min(1,S.draw+dt*1.35);
@@ -663,7 +673,11 @@ function drawHud(){
     if(px<0||px>W){const s=px<0?-1:1,ex=CX+s*(W/2-14),ey=CY+60;g.fillStyle='#ff4d4d';g.beginPath();g.moveTo(ex+s*9,ey);g.lineTo(ex-s*6,ey-10);g.lineTo(ex-s*6,ey+10);g.fill()}}
   const dc=toCam(0,FLOOR+1.4,DOOR),dx=dc[2]>.3?CX+F*dc[0]/dc[2]:(dc[0]<0?-1:W+1);
   if(dx<0||dx>W){g.textAlign='center';g.font='bold 15px system-ui';g.fillStyle='#8ff4ff';g.fillText(dx<0?'◀ الباب هنا':'الباب هنا ▶',dx<0?70:W-70,CY+100)}
-  if(S.bannerT>0){g.globalAlpha=Math.min(1,S.bannerT*2);g.textAlign='center';g.font='bold 20px system-ui';g.fillStyle='#fff';g.shadowColor=col;g.shadowBlur=18;g.fillText(S.banner,CX,H*.3);g.shadowBlur=0;g.globalAlpha=1}
+  if(S.bannerT>0&&!(S.lc>0)){g.globalAlpha=Math.min(1,S.bannerT*2);g.textAlign='center';g.font='bold 20px system-ui';g.fillStyle='#fff';g.shadowColor=col;g.shadowBlur=18;g.fillText(S.banner,CX,H*.3);g.shadowBlur=0;g.globalAlpha=1}
+  if(S.lc>0){const n=Math.ceil(S.lc),fr=S.lc-Math.floor(S.lc||0);g.textAlign='center';g.shadowColor=col;g.shadowBlur=26;g.fillStyle='#fff';
+    g.font='bold 22px system-ui';g.fillText('خد وضعية الإطلاق',CX,H*.28);
+    g.save();g.translate(CX,H*.5);g.scale(1+.25*(S.lc%1),1+.25*(S.lc%1));g.font='bold 96px system-ui';g.fillText(n,0,34);g.restore();
+    g.font='15px system-ui';g.fillText('امسك الموبايل زي ما هتضرب وثبّته',CX,H*.72);g.shadowBlur=0}
   if(S.freeze>0){g.fillStyle='rgba(120,210,255,.13)';g.fillRect(0,0,W,H)}
   if(S.hurt>0){g.fillStyle='rgba(255,30,50,'+S.hurt*.28+')';g.fillRect(0,0,W,H)}
   if(S.flash>1){g.fillStyle='rgba(255,255,255,'+(S.flash-1)+')';g.fillRect(0,0,W,H)}
@@ -714,6 +728,7 @@ function goLandscape(){
   try{const r=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();
     if(r)r.then(()=>screen.orientation.lock('landscape')).catch(()=>{})}catch(e){}
 }
+try{screen.orientation.lock('landscape').catch(()=>{})}catch(e){}
 addEventListener('orientationchange',()=>setTimeout(()=>{size();if(state==='play')recenter()},450));
 async function prepare(){
   initAudio();const asking=askGyro(window.DeviceOrientationEvent);goLandscape();const ok=await asking;wake();return ok;
@@ -722,9 +737,9 @@ async function start(){
   await prepare();stopCam();
   newGame();state='play';show(null);recenter();
   setTimeout(()=>{if(state!=='play')return;
-    if(control==='gyro'&&!aim.gyro){control='touch';syncControlUI();toast('موبايلك مش بيبعت الحساس: اسحب بصباعك');S.bannerT=4}
+    if(control==='gyro'&&!aim.gyro){control='touch';S.lc=0;syncControlUI();toast('موبايلك مش بيبعت الحساس: اسحب بصباعك');S.bannerT=4}
     else if(control==='gyro')recenter()},900);
-  setTimeout(()=>{if(state==='play'&&S&&S.wave===1)toast('لو الباب مش قدامك دوس «الباب قدامي»')},2800);
+  setTimeout(()=>{if(state==='play'&&S&&S.wave===1&&S.lc===0)toast('لو الباب مش قدامك دوس «ثبّت وضعية الإطلاق»')},5200);
 }
 /* حفظ التقدّم: بعد كل موجة */
 const SAVE='ic_save';
@@ -772,7 +787,7 @@ document.querySelectorAll('.gain').forEach(i=>i.oninput=e=>{gain=+e.target.value
 document.querySelectorAll('.pick').forEach(b=>b.onclick=()=>{
   const k=b.dataset.w?'w':b.dataset.c?'c':'m';b.parentNode.querySelectorAll('.pick').forEach(o=>o.classList.toggle('on',o===b));
   if(k==='w')weapon=b.dataset.w;else if(k==='c'){control=b.dataset.c;store.set('ic_control',control)}else place=b.dataset.m;initAudio();sfx.hit()});
-function trigDown(){if(state!=='play'||autoFire)return;initAudio();
+function trigDown(){if(state!=='play'||autoFire||S.lc>0)return;initAudio();
   if(weapon==='pistol'){S.holding=true;fire(0)}
   else if(!S.reloading){if(S.ammo<=0)fire(0);else if(S.cd===0){S.drawing=true;sfx.draw()}}}
 function trigUp(cancel){if(!S)return;S.holding=false;if(S.drawing){const p=S.draw;S.drawing=false;S.draw=0;if(!cancel&&state==='play')fire(p)}}
@@ -818,11 +833,16 @@ function endEdit(){
 }
 document.querySelectorAll('.layout').forEach(b=>b.onclick=editLayout);
 $('saveLay').onclick=endEdit;
-$('resetLay').onclick=()=>{layout={};applyLayout()};
+$('resetLay').onclick=()=>{layout={};bs=1;store.set('ic_bs','1');applyBs();applyLayout()};
 $('hud').addEventListener('pointerdown',e=>{if(state!=='edit')return;const b=e.target.closest('button');if(!b)return;e.preventDefault();e.stopPropagation();moving=b;b.setPointerCapture(e.pointerId)},true);
 $('hud').addEventListener('pointermove',e=>{if(state!=='edit'||!moving)return;
   layout[moving.id]=[clamp(e.clientX,40,W-40)/W,clamp(e.clientY,30,H-30)/H];applyLayout()});
 for(const ev of['pointerup','pointercancel'])$('hud').addEventListener(ev,()=>moving=null);
+let bs=parseFloat(store.get('ic_bs','1'))||1;
+function applyBs(){document.documentElement.style.setProperty('--bs',bs);$('bsz').value=bs}
+$('bsz').oninput=e=>{bs=parseFloat(e.target.value)||1;applyBs();store.set('ic_bs',String(bs))};
+$('bsz').addEventListener('pointerdown',e=>e.stopPropagation());
+applyBs();
 applyLayout();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else if(state!=='menu')wake()});
 if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
