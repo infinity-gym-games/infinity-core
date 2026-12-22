@@ -5,6 +5,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -46,6 +47,17 @@ public class MainActivity extends Activity {
                 return loader.shouldInterceptRequest(request.getUrl());
             }
         });
+        wv.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void exit() {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        finishAndRemoveTask();
+                    }
+                });
+            }
+        }, "AndroidApp");
         wv.setWebChromeClient(new WebChromeClient());
         wv.loadUrl("https://appassets.androidplatform.net/assets/index.html");
     }

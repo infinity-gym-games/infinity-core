@@ -800,7 +800,7 @@ document.querySelectorAll('.gfx').forEach(b=>b.onclick=()=>{gfx=gfx==='auto'?'hi
 function showVib(){document.querySelectorAll('.vib').forEach(b=>b.textContent=vib?'الهزاز: شغال':'الهزاز: مقفول')}
 document.querySelectorAll('.vib').forEach(b=>b.onclick=()=>{vib=!vib;store.set('ic_vib',vib?'1':'0');shake=sx=sy=0;showVib();buzz(60)});showVib();
 function leaveFull(){try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}catch(e){}}
-$('exit').onclick=()=>{stopCam();if(ac)ac.suspend();leaveFull();window.close();$('best').textContent='لقفل اللعبة: اسحب من تحت الشاشة لفوق، أو دوس زرار الرئيسية'};
+$('exit').onclick=()=>{stopCam();if(ac)ac.suspend();leaveFull();try{if(window.AndroidApp)AndroidApp.exit()}catch(e){}window.close();$('best').textContent='لقفل اللعبة: اسحب من تحت الشاشة لفوق، أو دوس زرار الرئيسية'};
 const firing=new Set();
 function fireOn(id){const was=firing.size;firing.add(id);if(!was)trigDown()}
 function fireOff(id,cancel){if(firing.delete(id)&&!firing.size)trigUp(cancel)}
